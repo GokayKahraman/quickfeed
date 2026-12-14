@@ -128,35 +128,6 @@ export default function QueryBar({
       </div>
       )}
 
-      <div className="show-only-row">
-        <label
-          className="toggle"
-          title={`Keep only the chosen ${noun}s inside each record of the result`}
-        >
-          <input
-            type="checkbox"
-            checked={showOnly.enabled}
-            onChange={(e) =>
-              onChange({ ...query, showOnly: { ...showOnly, enabled: e.target.checked } })
-            }
-          />
-          Show only
-        </label>
-        {showOnly.enabled && (
-          <TagPicker
-            options={recordFields}
-            selected={showOnly.tags}
-            onChange={(tags) => onChange({ ...query, showOnly: { ...showOnly, tags } })}
-            noun={noun}
-            emptyNote={
-              recordName
-                ? `no ${noun}s found inside ${format === "csv" ? "a row" : recordName}`
-                : "pick a record first"
-            }
-          />
-        )}
-      </div>
-
       <div className="query-rows">
         {query.conditions.map((c, i) => (
           <div className="cond" key={c.id}>
@@ -230,6 +201,35 @@ export default function QueryBar({
             </button>
           </div>
         ))}
+      </div>
+
+      <div className="show-only-row">
+        <label
+          className="toggle"
+          title={`Keep only the chosen ${noun}s inside each record of the result`}
+        >
+          Show only
+          <input
+            type="checkbox"
+            checked={showOnly.enabled}
+            onChange={(e) =>
+              onChange({ ...query, showOnly: { ...showOnly, enabled: e.target.checked } })
+            }
+          />
+        </label>
+        {showOnly.enabled && (
+          <TagPicker
+            options={recordFields}
+            selected={showOnly.tags}
+            onChange={(tags) => onChange({ ...query, showOnly: { ...showOnly, tags } })}
+            noun={noun}
+            emptyNote={
+              recordName
+                ? `no ${noun}s found inside ${format === "csv" ? "a row" : recordName}`
+                : "pick a record first"
+            }
+          />
+        )}
       </div>
 
       <div className="query-actions">

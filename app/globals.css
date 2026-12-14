@@ -1088,14 +1088,13 @@ select {
 }
 
 /* "Show only": a switch, then a searchable multi-pick of the record's fields. */
+/* Under the conditions, lined up with them rather than with "where". */
 .show-only-row {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   flex-wrap: wrap;
-  padding-bottom: 9px;
-  margin-bottom: 2px;
-  border-bottom: 1px solid var(--line-soft);
+  padding-left: 51px;
 }
 .show-only-row > .toggle {
   height: 32px;
