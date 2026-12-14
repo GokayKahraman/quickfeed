@@ -200,6 +200,59 @@ export interface BlockResult {
   value: boolean;
 }
 
+/** A value the user asks "how many records have this?" about. */
+export interface InspectProbe {
+  op: "contains" | "exact";
+  value: string;
+}
+
+/** One value of the inspected field, with the records that hold it. */
+export interface ValueCount {
+  value: string;
+  count: number;
+}
+
+/**
+ * What one field looks like across the records in view.
+ *
+ * Every count is in records, so the four that split them up — missing, empty,
+ * and filled — add back up to `records`.
+ */
+export interface FieldStats {
+  tag: string;
+  /** Records looked at: every record, or the ones the filter kept. */
+  records: number;
+  /** True when only the filter's records were looked at. */
+  filtered: boolean;
+  caseSensitive: boolean;
+  /** Records holding the field at all, blank or not. */
+  present: number;
+  missing: number;
+  /** Records where the field is there but holds nothing. */
+  empty: number;
+  filled: number;
+  /** Records holding the field more than once, like several `<size>`. */
+  multiple: number;
+  /** Different values across the filled records. */
+  distinct: number;
+  /** True when there were more different values than were counted. */
+  distinctCapped: boolean;
+  /** Values that only one record holds. */
+  unique: number;
+  /** Values that two or more records hold. */
+  repeated: number;
+  /**
+   * Records behind the repeated values, summed per value. Exactly the records
+   * sharing a value when no record holds the field twice (`multiple` is 0).
+   */
+  repeatedRecords: number;
+  /** Most common values, most common first. */
+  top: ValueCount[];
+  /** Answer to the probe, when one was asked. Counted over filled records. */
+  probe: (InspectProbe & { matching: number; notMatching: number }) | null;
+  elapsedMs: number;
+}
+
 export type WorkerRequest =
   | {
       id: number;
@@ -221,6 +274,18 @@ export type WorkerRequest =
       query: string;
       options: FindOptions;
     }
+  | {
+      id: number;
+      type: "inspect";
+      /** The source document; a filter narrows it instead of a result being read. */
+      docId: string;
+      recordName?: string;
+      tag: string;
+      /** Only records this keeps are counted. Its "show only" part is ignored. */
+      filter?: Query;
+      caseSensitive: boolean;
+      probe?: InspectProbe;
+    }
   | { id: number; type: "snapshot"; docId: string }
   | { id: number; type: "release"; docId: string }
   | { id: number; type: "cancel" };
@@ -231,6 +296,7 @@ export type WorkerResponse =
   | { id: number; type: "lines"; from: number; lines: string[] }
   | ({ id: number; type: "block" } & BlockResult)
   | ({ id: number; type: "search" } & FindResult)
+  | { id: number; type: "inspect"; stats: FieldStats }
   | { id: number; type: "snapshot"; blob: Blob; fileName: string }
   | { id: number; type: "done" }
   | {

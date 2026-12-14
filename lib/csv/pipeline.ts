@@ -1,5 +1,5 @@
 import { CsvTokenizer, encodeRow, flattenCell, sanitizeHeaders } from "./tokenizer";
-import { addField, compileQuery, showOnlyTags, type RecordValues } from "../xml/match";
+import { addField, addSeen, compileQuery, showOnlyTags, type RecordValues } from "../xml/match";
 import { DensityHistogram, DocWriter } from "../store/document";
 import type { BackingStore } from "../store/backing";
 import type { ColumnInfo, FieldInfo, LoadProgress, Query } from "../types";
@@ -216,3 +216,49 @@ export async function runCsvQuery(opts: {
   return { matched, scanned, resultHistogram, matchHistogram };
 }
 
+
+/**
+ * Reads every row and hands each one over without writing anything.
+ *
+ * Every column of a row counts as held, blank cell or not: the format pass pads
+ * short rows, so a column can only be missing from a row by not being in the
+ * table at all.
+ */
+export async function scanCsvRecords(opts: {
+  source: BackingStore;
+  delimiter: string;
+  onRecord: (values: RecordValues, seen: ReadonlySet<string>) => void;
+  onProgress: (p: LoadProgress) => void;
+  shouldCancel: () => boolean;
+}): Promise<void> {
+  const { source, delimiter, onRecord, onProgress, shouldCancel } = opts;
+  const tokenizer = new CsvTokenizer(delimiter);
+  let headers: string[] | null = null;
+  let scanned = 0;
+
+  const emit = (row: string[]) => {
+    if (!headers) {
+      headers = sanitizeHeaders(row);
+      return;
+    }
+    scanned++;
+    const seen = new Set<string>();
+    for (let i = 0; i < row.length; i++) addSeen(seen, headers[i] ?? `column_${i + 1}`);
+    onRecord(rowValues(headers, row), seen);
+  };
+
+  const total = source.size;
+  await pumpStore(source, {
+    onText: (text) => tokenizer.push(text, emit),
+    onTick: (read) =>
+      onProgress({
+        bytesRead: read,
+        totalBytes: total,
+        linesWritten: 0,
+        records: scanned,
+        phase: "query",
+      }),
+    shouldCancel,
+  });
+  tokenizer.end(emit);
+}
