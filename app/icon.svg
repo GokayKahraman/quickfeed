@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- A Q that is also a magnifier: search inside the feed. -->
+  <rect width="32" height="32" rx="7" fill="#0f1621"/>
+  <rect x="0.5" y="0.5" width="31" height="31" rx="6.5" fill="none" stroke="#33465c"/>
+  <circle cx="14.5" cy="14.5" r="7" fill="none" stroke="#e4ecf5" stroke-width="3.2"/>
+  <path d="M19.5 19.5 L25 25" stroke="#ff4a4a" stroke-width="3.6" stroke-linecap="round"/>
+</svg>
