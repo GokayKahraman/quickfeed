@@ -21,6 +21,7 @@ import {
   triggerDownload,
 } from "../lib/engine";
 import { formatLabel } from "../lib/format/detect";
+import { isUsable } from "../lib/xml/match";
 import type {
   AuthChallenge,
   DocSummary,
@@ -175,22 +176,55 @@ export default function Page() {
     [result],
   );
 
-  const applyQuery = useCallback(async () => {
-    const engine = engineRef.current;
-    if (!engine || !source) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const doc = await engine.query(source.id, query, effectiveRecord, setProgress);
-      setResult(doc);
-      setActiveKind("result");
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-      setProgress(null);
-    }
-  }, [source, query, effectiveRecord]);
+  const runQuery = useCallback(
+    async (q: Query) => {
+      const engine = engineRef.current;
+      if (!engine || !source) return;
+      setBusy(true);
+      setError(null);
+      try {
+        const doc = await engine.query(source.id, q, effectiveRecord, setProgress);
+        setResult(doc);
+        setActiveKind("result");
+      } catch (err) {
+        setError((err as Error).message);
+      } finally {
+        setBusy(false);
+        setProgress(null);
+      }
+    },
+    [source, effectiveRecord],
+  );
+
+  const applyQuery = useCallback(() => runQuery(query), [runQuery, query]);
+
+  /**
+   * Turns a value picked in the inspector into a filter and runs it, so the
+   * records behind the count are one click away.
+   *
+   * With a result in view the value narrows that result rather than replacing
+   * it — the inspector counted inside it. Values were counted as written, so
+   * the condition matches case too, unless that would change how the kept
+   * conditions match. "Either A or B, and C" cannot be written here, so an OR
+   * filter of several conditions gives way to the value alone.
+   */
+  const showValue = useCallback(
+    (tag: string, value: string) => {
+      const base = activeKind === "result" ? result?.query : undefined;
+      const kept = base ? base.conditions.filter(isUsable) : [];
+      const narrows = kept.length > 0 && (base!.combinator === "AND" || kept.length === 1);
+      const next: Query = {
+        ...query,
+        conditions: [...(narrows ? kept : []), { ...newCondition(), tag, op: "exact", value }],
+        combinator: "AND",
+        caseSensitive: narrows ? base!.caseSensitive : true,
+      };
+      setInspectOpen(false);
+      setQuery(next);
+      void runQuery(next);
+    },
+    [activeKind, result, query, runQuery],
+  );
 
   const clearQuery = useCallback(() => {
     const engine = engineRef.current;
@@ -636,6 +670,7 @@ export default function Page() {
           filterLabel={activeKind === "result" && result ? result.label : null}
           noun={fieldWord(source.format)}
           onClose={() => setInspectOpen(false)}
+          onShowValue={showValue}
         />
       )}
 
