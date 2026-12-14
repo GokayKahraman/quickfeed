@@ -12,7 +12,6 @@ interface Props {
   onChange: (q: Query) => void;
   onApply: () => void;
   onClear: () => void;
-  onDownloadResult: () => void;
   fields: FieldInfo[];
   result: DocSummary | null;
   busy: boolean;
@@ -107,7 +106,6 @@ export default function QueryBar({
   onChange,
   onApply,
   onClear,
-  onDownloadResult,
   fields,
   result,
   busy,
@@ -275,10 +273,6 @@ export default function QueryBar({
           )}
           <button type="button" className="btn ghost" onClick={onClear}>
             Clear
-          </button>
-          <span className="spacer" />
-          <button type="button" className="btn" onClick={onDownloadResult}>
-            ↓ Download result
           </button>
         </div>
       )}

@@ -559,7 +559,6 @@ export default function Page() {
         onChange={setQuery}
         onApply={applyQuery}
         onClear={clearQuery}
-        onDownloadResult={() => download(result)}
         fields={source.fields}
         result={result}
         busy={busy}
