@@ -647,6 +647,173 @@ select {
   margin-top: 6px;
 }
 
+/* Inspect field: the sign-in dialog's frame, wider, with room to scroll. */
+.signin.inspect {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+/* The dialog scrolls instead; a shrunk grid would clip its last rows. */
+.signin.inspect > * {
+  flex-shrink: 0;
+}
+.signin.inspect .eyebrow {
+  margin: 0;
+}
+.inspect-scope {
+  font-size: 12px;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+.inspect-pick,
+.inspect-probe {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.inspect-pick select {
+  flex: 1;
+  min-width: 180px;
+  color: var(--cyan);
+}
+.inspect-probe input {
+  flex: 1;
+  min-width: 140px;
+}
+.inspect-error {
+  font-size: 12.5px;
+  color: var(--warn);
+}
+.inspect-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  margin: 4px 0 0;
+  background: var(--line-soft);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+.inspect-grid > div {
+  padding: 8px 10px;
+  background: var(--ink-900);
+}
+.inspect-grid > div.wide {
+  grid-column: 1 / -1;
+}
+.inspect-grid dt {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.inspect-grid dd {
+  margin: 2px 0 0;
+  font-family: var(--mono);
+  font-size: 17px;
+  color: var(--paper);
+}
+.inspect-grid dd em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--dim);
+}
+.inspect-grid dd.accent {
+  color: var(--signal);
+}
+.inspect-grid dd.warnish {
+  color: var(--warn);
+}
+.inspect-note {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--faint);
+}
+.inspect-probe {
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+.inspect-answer p {
+  font-size: 12.5px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.inspect-answer b {
+  font-family: var(--mono);
+  font-weight: 500;
+  color: var(--ok);
+}
+.inspect-answer b.no {
+  color: var(--sand);
+}
+.inspect-answer em {
+  font-style: normal;
+  color: var(--faint);
+}
+.inspect-split {
+  display: flex;
+  height: 6px;
+  margin-bottom: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--ink-800);
+}
+.inspect-split i {
+  flex-basis: 0;
+}
+.inspect-split .yes {
+  background: var(--ok);
+}
+.inspect-split .no {
+  background: var(--sand);
+}
+.inspect-top ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.inspect-top button {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: left;
+  color: var(--paper);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+.inspect-top button:hover:not(:disabled) {
+  background: var(--ink-840);
+}
+.inspect-top .v {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inspect-top .n {
+  position: relative;
+  z-index: 1;
+  color: var(--dim);
+  flex: none;
+}
+/* How common the value is, drawn behind its row. */
+.inspect-top .b {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--signal-glow);
+}
+
 .opts {
   display: flex;
   flex-wrap: wrap;

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Intake from "../components/Intake";
 import FindBar from "../components/FindBar";
 import QueryBar, { newCondition } from "../components/QueryBar";
+import InspectField from "../components/InspectField";
 import Tape from "../components/Tape";
 import DocViewer, { type ViewerApi } from "../components/DocViewer";
 import SignInPrompt from "../components/SignInPrompt";
@@ -11,6 +12,7 @@ import {
   FeedAuthError,
   FeedBlockedError,
   FeedEngine,
+  fieldWord,
   formatBytes,
   formatCount,
   formatMs,
@@ -71,6 +73,7 @@ export default function Page() {
   /** Set when the user rejects the auto-detected record tag. */
   const [recordOverride, setRecordOverride] = useState<string | null>(null);
 
+  const [inspectOpen, setInspectOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
   const [findOptions, setFindOptions] = useState<FindOptions>({
@@ -546,6 +549,7 @@ export default function Page() {
         onApply={applyQuery}
         onClear={clearQuery}
         onDownloadResult={() => download(result)}
+        onInspect={() => setInspectOpen(true)}
         fields={source.fields}
         result={result}
         busy={busy}
@@ -612,6 +616,23 @@ export default function Page() {
           }}
         />
       </div>
+
+      {inspectOpen && (
+        <InspectField
+          engine={engineRef.current!}
+          docId={source.id}
+          recordName={activeKind === "result" && result ? result.recordName : effectiveRecord}
+          fields={
+            (effectiveRecord && source.recordChildren[effectiveRecord]?.length
+              ? source.recordChildren[effectiveRecord]
+              : source.fields) ?? []
+          }
+          filter={activeKind === "result" && result?.query ? result.query : null}
+          filterLabel={activeKind === "result" && result ? result.label : null}
+          noun={fieldWord(source.format)}
+          onClose={() => setInspectOpen(false)}
+        />
+      )}
 
       <footer className="status">
         <span>

@@ -20,6 +20,8 @@ interface Props {
   onApply: () => void;
   onClear: () => void;
   onDownloadResult: () => void;
+  /** Opens the field inspector. */
+  onInspect: () => void;
   fields: FieldInfo[];
   result: DocSummary | null;
   busy: boolean;
@@ -46,6 +48,7 @@ export default function QueryBar({
   onApply,
   onClear,
   onDownloadResult,
+  onInspect,
   fields,
   result,
   busy,
@@ -238,6 +241,16 @@ export default function QueryBar({
           }
         >
           + condition
+        </button>
+
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={onInspect}
+          disabled={busy || !recordName}
+          title={`Count how one ${noun} is filled across the records`}
+        >
+          Inspect field
         </button>
 
         <label

@@ -95,6 +95,30 @@ export function valuesFor(values: RecordValues, tag: string): string[] {
 }
 
 /**
+ * True when the record holds the field at all, blank or not.
+ *
+ * Resolves the name the way `valuesFor` does, so a field the filter finds is
+ * also a field this calls present.
+ */
+export function hasField(seen: ReadonlySet<string>, tag: string): boolean {
+  if (seen.has(tag)) return true;
+  const wanted = fold(localName(tag));
+  for (const name of seen) if (fold(localName(name)) === wanted) return true;
+  return false;
+}
+
+/**
+ * Notes that a record holds a field, value or not.
+ *
+ * Kept apart from the values because blank values are never recorded there,
+ * and a field holding nothing is a different answer from a field that is not
+ * in the record at all.
+ */
+export function addSeen(seen: Set<string>, key: string): void {
+  if (key && seen.size < MAX_FIELDS_PER_RECORD) seen.add(key);
+}
+
+/**
  * Records one field value, honouring the per-record guards.
  *
  * Shared by every format's query pass: a CSV column, a JSON key and an XML

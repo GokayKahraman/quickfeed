@@ -1,6 +1,6 @@
 import { JsonTokenizer, type JsonToken } from "./tokenizer";
 import { JsonCursor, JsonPrinter, JsonShape } from "./formatter";
-import { addField, compileQuery, showOnlyTags, type RecordValues } from "../xml/match";
+import { addField, addSeen, compileQuery, showOnlyTags, type RecordValues } from "../xml/match";
 import { DensityHistogram, DocWriter } from "../store/document";
 import type { BackingStore } from "../store/backing";
 import type { LoadProgress, Query } from "../types";
@@ -82,12 +82,15 @@ export async function formatJsonStream(opts: {
  */
 class JsonValues {
   values: RecordValues = new Map();
+  /** Every key the record holds, blank, null and empty ones included. */
+  seen = new Set<string>();
   private cursor = new JsonCursor();
   private names: string[] = [];
   private texts: string[] = [];
 
   reset(): void {
     this.values = new Map();
+    this.seen = new Set();
     this.cursor = new JsonCursor();
     this.names = [];
     this.texts = [];
@@ -112,6 +115,7 @@ class JsonValues {
       case "]": {
         const name = this.names.pop();
         const text = this.texts.pop() ?? "";
+        if (name) addSeen(this.seen, name);
         if (name && text) addField(this.values, name, text);
         if (text) this.absorb(text);
         break;
@@ -121,6 +125,7 @@ class JsonValues {
         break;
       default: {
         if (this.cursor.isKey(tok)) break;
+        addSeen(this.seen, this.cursor.nameFor());
         const text = tok.t === "string" ? tok.value : tok.raw;
         // `null` carries no value a user could usefully match on.
         if (!(tok.t === "literal" && tok.value === "null")) {
@@ -287,4 +292,60 @@ export async function runJsonQuery(opts: {
   out.write(matched === 0 ? "[]\n" : "\n]\n");
 
   return { matched, scanned, resultHistogram, matchHistogram };
+}
+
+/**
+ * Reads every record of a formatted document and hands each one over without
+ * writing anything. Records open the way `runJsonQuery` opens them.
+ */
+export async function scanJsonRecords(opts: {
+  source: BackingStore;
+  recordName: string;
+  onRecord: (values: RecordValues, seen: ReadonlySet<string>) => void;
+  onProgress: (p: LoadProgress) => void;
+  shouldCancel: () => boolean;
+}): Promise<void> {
+  const { source, recordName, onRecord, onProgress, shouldCancel } = opts;
+  const tokenizer = new JsonTokenizer();
+  const cursor = new JsonCursor();
+  const collector = new JsonValues();
+  let capturing = false;
+  let depth = 0;
+  let scanned = 0;
+
+  const emit = (tok: JsonToken) => {
+    const opens = tok.t === "{" || tok.t === "[";
+    if (!capturing && tok.t === "{" && cursor.opensRecord(recordName)) {
+      capturing = true;
+      depth = 0;
+      collector.reset();
+    }
+    cursor.feed(tok);
+    if (!capturing) return;
+    collector.feed(tok);
+    if (opens) depth++;
+    else if (tok.t === "}" || tok.t === "]") {
+      depth--;
+      if (depth === 0) {
+        capturing = false;
+        scanned++;
+        onRecord(collector.values, collector.seen);
+      }
+    }
+  };
+
+  const total = source.size;
+  await pumpStore(source, {
+    onText: (text) => tokenizer.push(text, emit),
+    onTick: (read) =>
+      onProgress({
+        bytesRead: read,
+        totalBytes: total,
+        linesWritten: 0,
+        records: scanned,
+        phase: "query",
+      }),
+    shouldCancel,
+  });
+  tokenizer.end(emit);
 }

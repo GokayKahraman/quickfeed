@@ -3,8 +3,10 @@ import type {
   BlockResult,
   DocSummary,
   FeedFormat,
+  FieldStats,
   FindOptions,
   FindResult,
+  InspectProbe,
   LoadProgress,
   Query,
   WorkerRequest,
@@ -153,6 +155,32 @@ export class FeedEngine {
       query,
       options,
     });
+  }
+
+  /** Counts one field across the source's records, or the filter's. */
+  inspect(
+    docId: string,
+    opts: {
+      tag: string;
+      recordName: string | null;
+      filter: Query | null;
+      caseSensitive: boolean;
+      probe?: InspectProbe;
+    },
+    onProgress?: (p: LoadProgress) => void,
+  ): Promise<FieldStats> {
+    return this.send<Extract<WorkerResponse, { type: "inspect" }>>(
+      {
+        type: "inspect",
+        docId,
+        tag: opts.tag,
+        recordName: opts.recordName ?? undefined,
+        filter: opts.filter ?? undefined,
+        caseSensitive: opts.caseSensitive,
+        probe: opts.probe,
+      },
+      onProgress,
+    ).then((m) => m.stats);
   }
 
   snapshot(docId: string): Promise<{ blob: Blob; fileName: string }> {

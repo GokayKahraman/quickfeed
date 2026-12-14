@@ -13,14 +13,22 @@
 
 import { createBackingStore, purgeTempFiles, type BackingStore } from "../store/backing";
 import { DensityHistogram, DocReader, DocWriter, type LineIndex } from "../store/document";
-import { formatStream, runQuery } from "../xml/pipeline";
-import { formatJsonStream, runJsonQuery } from "../json/pipeline";
+import { formatStream, runQuery, scanXmlRecords } from "../xml/pipeline";
+import { formatJsonStream, runJsonQuery, scanJsonRecords } from "../json/pipeline";
 import { ROOT_ITEM } from "../json/formatter";
-import { formatCsvStream, runCsvQuery, ROW_RECORD } from "../csv/pipeline";
+import { formatCsvStream, runCsvQuery, scanCsvRecords, ROW_RECORD } from "../csv/pipeline";
+import { FieldInspector } from "../inspect";
 import { leafValue, shapeOf, stripIndent } from "../format/block";
 import { Cancelled, maybeDecompress, peekStream } from "../format/read";
 import { extensionFor, mimeFor, sniffFeed } from "../format/detect";
-import { buildSearchRegex, describeQuery, foldForSearch, showOnlyTags } from "../xml/match";
+import {
+  buildSearchRegex,
+  compileQuery,
+  describeQuery,
+  foldForSearch,
+  showOnlyTags,
+  type RecordValues,
+} from "../xml/match";
 import { authTypeForScheme, packSpec, specFor, unsendableField } from "../auth";
 import type {
   AuthChallenge,
@@ -600,6 +608,64 @@ async function handleQuery(req: Extract<WorkerRequest, { type: "query" }>): Prom
 }
 
 /**
+ * Counts one field across the records in view.
+ *
+ * Always reads the source document. A result is the same records, but it may
+ * have been cut down by "show only" — the field asked about could be one it
+ * left out — and a JSON result is rebuilt as a bare array. Re-applying the
+ * result's conditions to the source answers the same question without either
+ * problem.
+ */
+async function handleInspect(req: Extract<WorkerRequest, { type: "inspect" }>): Promise<void> {
+  const src = docs.get(req.docId);
+  if (!src) throw new Error("Source document not found.");
+  if (snapshotting) await snapshotting;
+  const { format, delimiter } = src.summary;
+  const recordName = req.recordName?.trim() || src.summary.recordName;
+  if (!recordName) {
+    throw new Error("No repeating record was found in this document. Pick one in the Record box.");
+  }
+  const tag = req.tag.trim();
+  if (!tag) throw new Error("Pick a field to inspect.");
+
+  // "Show only" changes what a result prints, never which records it holds.
+  const predicate = req.filter
+    ? compileQuery({ ...req.filter, showOnly: { enabled: false, tags: [] } })
+    : null;
+
+  const started = performance.now();
+  const inspector = new FieldInspector(tag, req.caseSensitive, req.probe ?? null);
+  const onRecord = (values: RecordValues, seen: ReadonlySet<string>) => {
+    if (!predicate || predicate(values)) inspector.add(values, seen);
+  };
+  const onProgress = (p: LoadProgress) => post({ id: req.id, type: "progress", progress: p });
+  const shouldCancel = () => cancelled;
+
+  if (format === "csv") {
+    await scanCsvRecords({
+      source: src.store,
+      delimiter: delimiter || ",",
+      onRecord,
+      onProgress,
+      shouldCancel,
+    });
+  } else if (format === "json") {
+    await scanJsonRecords({ source: src.store, recordName, onRecord, onProgress, shouldCancel });
+  } else {
+    await scanXmlRecords({ source: src.store, recordName, onRecord, onProgress, shouldCancel });
+  }
+
+  post({
+    id: req.id,
+    type: "inspect",
+    stats: inspector.finish({
+      filtered: predicate !== null,
+      elapsedMs: Math.round(performance.now() - started),
+    }),
+  });
+}
+
+/**
  * Scans the whole document for a find query.
  *
  * The viewer only ever holds ~35 lines, so the browser's own find has nothing
@@ -794,6 +860,10 @@ async function handle(req: WorkerRequest): Promise<void> {
       return;
     case "search":
       await handleSearch(req);
+      return;
+    case "inspect":
+      cancelled = false;
+      await handleInspect(req);
       return;
     case "snapshot": {
       const doc = docs.get(req.docId);

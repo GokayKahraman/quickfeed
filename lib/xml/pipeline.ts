@@ -3,7 +3,7 @@ import { PrettyPrinter, ShapeCollector, type FormatOptions } from "./formatter";
 import { DensityHistogram, DocWriter } from "../store/document";
 import type { BackingStore } from "../store/backing";
 import type { LoadProgress, Query } from "../types";
-import { compileQuery, showOnlyTags, type RecordValues } from "./match";
+import { addSeen, compileQuery, showOnlyTags, type RecordValues } from "./match";
 
 import {
   MAX_FIELDS_PER_RECORD,
@@ -75,6 +75,78 @@ export async function formatStream(opts: {
   return { shape, depthHistograms, bytesRead };
 }
 
+/**
+ * Gathers one record's queryable values from its tokens.
+ *
+ * A container like <category> holds no text of its own, so child text bubbles
+ * up into it. That makes "category contains Shirt" match a record whose <sub>
+ * is Shirt, and makes the record tag itself a full-text search.
+ */
+export class XmlRecordValues {
+  values: RecordValues = new Map();
+  /** Every field the record holds, blank ones included. */
+  seen = new Set<string>();
+  private names: string[] = [];
+  private texts: string[] = [];
+
+  /** Open elements, the record's own included. */
+  get depth(): number {
+    return this.names.length;
+  }
+
+  reset(): void {
+    this.values = new Map();
+    this.seen = new Set();
+    this.names.length = 0;
+    this.texts.length = 0;
+  }
+
+  /** Takes one token of the record; true when it closed the record. */
+  feed(tok: Token): boolean {
+    switch (tok.t) {
+      case "open":
+        if (!tok.selfClose) {
+          this.names.push(tok.name);
+          this.texts.push("");
+        } else if (this.names.length > 0) {
+          // `<color/>` is a field with nothing in it, not a missing one.
+          addSeen(this.seen, tok.name);
+        }
+        return false;
+      case "text":
+      case "cdata": {
+        const top = this.texts.length - 1;
+        if (top > 0 && this.texts[top].length < MAX_VALUE_CHARS) {
+          this.texts[top] += tok.raw;
+        }
+        return false;
+      }
+      case "close": {
+        const name = this.names.pop();
+        const text = this.texts.pop();
+        if (name !== undefined) addSeen(this.seen, name);
+        // Stored even at depth 0, so the record tag itself is queryable as
+        // "anywhere in this record".
+        if (name !== undefined && text) {
+          const trimmed = decodeValue(text).trim();
+          if (trimmed) {
+            const list = this.values.get(name);
+            if (list) list.push(trimmed);
+            else if (this.values.size < MAX_FIELDS_PER_RECORD) this.values.set(name, [trimmed]);
+          }
+        }
+        const parent = this.texts.length - 1;
+        if (text && parent >= 0 && this.texts[parent].length < MAX_VALUE_CHARS) {
+          this.texts[parent] += ` ${text}`;
+        }
+        return this.names.length === 0;
+      }
+      default:
+        return false;
+    }
+  }
+}
+
 export interface QueryResult {
   matched: number;
   scanned: number;
@@ -114,9 +186,7 @@ export async function runQuery(opts: {
   const matchHistogram = new DensityHistogram();
 
   let capturing = false;
-  const nameStack: string[] = [];
-  const textStack: string[] = [];
-  let values: RecordValues = new Map();
+  const record = new XmlRecordValues();
   let recordSourceLine = 0;
   let sourceLine = 0;
   let matched = 0;
@@ -131,9 +201,7 @@ export async function runQuery(opts: {
     if (!capturing && tok.t === "open" && !tok.selfClose && tok.name === recordName) {
       capturing = true;
       captureBuf.length = 0;
-      nameStack.length = 0;
-      textStack.length = 0;
-      values = new Map();
+      record.reset();
       recordSourceLine = sourceLine;
       hiddenDepth = 0;
       printer.sink = capSink;
@@ -146,7 +214,7 @@ export async function runQuery(opts: {
       capturing &&
       hiddenDepth === 0 &&
       tok.t === "open" &&
-      nameStack.length === 1 &&
+      record.depth === 1 &&
       !keep.has(tok.name)
     ) {
       if (!tok.selfClose) hiddenDepth = 1;
@@ -160,55 +228,17 @@ export async function runQuery(opts: {
 
     if (!capturing) return;
 
-    switch (tok.t) {
-      case "open":
-        if (!tok.selfClose) {
-          nameStack.push(tok.name);
-          textStack.push("");
-        }
-        break;
-      case "text":
-      case "cdata": {
-        const top = textStack.length - 1;
-        if (top > 0 && textStack[top].length < MAX_VALUE_CHARS) {
-          textStack[top] += tok.raw;
-        }
-        break;
+    if (record.feed(tok)) {
+      scanned++;
+      capturing = false;
+      printer.sink = outSink;
+      if (predicate(record.values)) {
+        matched++;
+        resultHistogram.add(out.line() + 1);
+        matchHistogram.add(recordSourceLine);
+        for (const piece of captureBuf) out.write(piece);
       }
-      case "close": {
-        const name = nameStack.pop();
-        const text = textStack.pop();
-        // Stored even at nameStack depth 0, so the record tag itself is
-        // queryable as "anywhere in this record".
-        if (name !== undefined && text) {
-          const trimmed = decodeValue(text).trim();
-          if (trimmed) {
-            const list = values.get(name);
-            if (list) list.push(trimmed);
-            else if (values.size < MAX_FIELDS_PER_RECORD) values.set(name, [trimmed]);
-          }
-        }
-        // A container like <category> holds no text of its own, so child text
-        // bubbles up. That makes "category contains Shirt" match a record whose
-        // <sub> is Shirt, and makes the record tag itself a full-text search.
-        const parent = textStack.length - 1;
-        if (text && parent >= 0 && textStack[parent].length < MAX_VALUE_CHARS) {
-          textStack[parent] += ` ${text}`;
-        }
-        if (nameStack.length === 0) {
-          scanned++;
-          capturing = false;
-          printer.sink = outSink;
-          if (predicate(values)) {
-            matched++;
-            resultHistogram.add(out.line() + 1);
-            matchHistogram.add(recordSourceLine);
-            for (const piece of captureBuf) out.write(piece);
-          }
-          captureBuf.length = 0;
-        }
-        break;
-      }
+      captureBuf.length = 0;
     }
   };
 
@@ -229,4 +259,50 @@ export async function runQuery(opts: {
   printer.finish();
 
   return { matched, scanned, resultHistogram, matchHistogram };
+}
+
+/**
+ * Reads every record of a formatted document and hands each one over, values
+ * and all, without writing anything. What `inspect` counts from.
+ */
+export async function scanXmlRecords(opts: {
+  source: BackingStore;
+  recordName: string;
+  onRecord: (values: RecordValues, seen: ReadonlySet<string>) => void;
+  onProgress: (p: LoadProgress) => void;
+  shouldCancel: () => boolean;
+}): Promise<void> {
+  const { source, recordName, onRecord, onProgress, shouldCancel } = opts;
+  const tokenizer = new XmlTokenizer();
+  const record = new XmlRecordValues();
+  let capturing = false;
+  let scanned = 0;
+
+  const emit = (tok: Token) => {
+    if (!capturing && tok.t === "open" && !tok.selfClose && tok.name === recordName) {
+      capturing = true;
+      record.reset();
+    }
+    if (!capturing) return;
+    if (record.feed(tok)) {
+      capturing = false;
+      scanned++;
+      onRecord(record.values, record.seen);
+    }
+  };
+
+  const total = source.size;
+  await pumpStore(source, {
+    onText: (text) => tokenizer.push(text, emit),
+    onTick: (read) =>
+      onProgress({
+        bytesRead: read,
+        totalBytes: total,
+        linesWritten: 0,
+        records: scanned,
+        phase: "query",
+      }),
+    shouldCancel,
+  });
+  tokenizer.end(emit);
 }
