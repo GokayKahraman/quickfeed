@@ -5,6 +5,7 @@ import Intake from "../components/Intake";
 import FindBar from "../components/FindBar";
 import QueryBar, { newCondition } from "../components/QueryBar";
 import InspectField from "../components/InspectField";
+import RecordMenu from "../components/RecordMenu";
 import Tape from "../components/Tape";
 import DocViewer, { type ViewerApi } from "../components/DocViewer";
 import SignInPrompt from "../components/SignInPrompt";
@@ -431,7 +432,7 @@ export default function Page() {
                     <em>
                       {" "}
                       {recordLabel(source.format, source.recordName)}
-                      {source.format !== "csv" && " · change it in the query bar"}
+                      {source.format !== "csv" && " · change it in the top bar"}
                     </em>
                   )}
                 </dd>
@@ -524,17 +525,27 @@ export default function Page() {
             <span className="fact-k">lines</span>
             <span className="fact-v">{formatCount(doc.lineCount)}</span>
           </span>
-          <span className="fact">
-            <span className="fact-k">{recordLabel(doc.format, effectiveRecord)}</span>
-            <span className="fact-v accent">
-              {formatCount(
-                activeKind === "result" ? doc.recordCount : (recordInfo?.count ?? doc.recordCount),
-              )}
-            </span>
-          </span>
         </div>
 
+        <RecordMenu
+          format={source.format}
+          recordName={effectiveRecord}
+          recordAuto={source.recordAuto}
+          candidates={source.recordCandidates}
+          count={activeKind === "result" ? doc.recordCount : (recordInfo?.count ?? doc.recordCount)}
+          onChange={changeRecord}
+        />
+
         <span className="rail-spacer" />
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => setInspectOpen(true)}
+          disabled={busy || !effectiveRecord}
+          title={`Count how one ${fieldWord(source.format)} is filled across the records`}
+        >
+          Inspect field
+        </button>
         <button type="button" className="btn" onClick={() => download(doc)}>
           ↓ {activeKind === "result" ? "Download result" : "Download this file"}
         </button>
@@ -549,16 +560,11 @@ export default function Page() {
         onApply={applyQuery}
         onClear={clearQuery}
         onDownloadResult={() => download(result)}
-        onInspect={() => setInspectOpen(true)}
         fields={source.fields}
         result={result}
         busy={busy}
         recordName={effectiveRecord}
-        recordAuto={source.recordAuto}
-        recordCandidates={source.recordCandidates}
         recordFields={(effectiveRecord && source.recordChildren[effectiveRecord]) || []}
-        recordCount={recordInfo?.count ?? 0}
-        onRecordChange={changeRecord}
         format={source.format}
       />
 

@@ -31,7 +31,7 @@ function pct(part: number, whole: number): string {
 /**
  * One field, counted across every record in view.
  *
- * Opened from the query bar. The user picks a field and asks; the answer says
+ * Opened from the top bar. The user picks a field and asks; the answer says
  * how many records hold it, how many leave it blank, how many different values
  * it takes and which repeat. A value can then be checked directly — "how many
  * say xyz?" — which is the question that usually comes next.

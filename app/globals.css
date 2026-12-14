@@ -153,6 +153,89 @@ body {
   color: var(--signal);
 }
 
+/* The record count, which is also the record picker. */
+.record-fact {
+  flex: none;
+  position: relative;
+}
+.record-trigger {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 7px;
+  margin: -3px -7px;
+  text-align: left;
+  border-radius: var(--r-sm);
+}
+.record-trigger:hover,
+.record-trigger[aria-expanded="true"] {
+  background: var(--ink-840);
+}
+.record-trigger .fact-k {
+  color: var(--cyan);
+}
+.record-trigger .fact-k em {
+  font-style: normal;
+  color: var(--warn);
+}
+.record-pop {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 8px);
+  left: -7px;
+  min-width: 260px;
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--ink-900);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+.record-pop button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: left;
+  border-radius: var(--r-sm);
+}
+.record-pop button:hover {
+  background: var(--ink-840);
+}
+.record-pop button.on {
+  color: var(--cyan);
+}
+.record-pop .check {
+  width: 12px;
+  color: var(--signal);
+}
+.record-pop .name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.record-pop .auto {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.record-pop .n {
+  color: var(--dim);
+}
+.record-empty {
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--faint);
+}
+
 /* --------------------------------------------------------------------------
    Controls
    -------------------------------------------------------------------------- */
@@ -298,8 +381,11 @@ select {
   border-radius: var(--r-sm);
   overflow: hidden;
   background: var(--ink-950);
+  /* The facts give way first; a clipped "Result · 2" hides the tab's point. */
+  flex: none;
 }
 .seg button {
+  white-space: nowrap;
   padding: 0 14px;
   height: 30px;
   font-size: 12.5px;
@@ -1057,49 +1143,6 @@ select {
   flex-direction: column;
   gap: 9px;
 }
-/* Record picker: detection is a guess, so correcting it has to be one click
-   away rather than buried in a settings panel. */
-.record-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding-bottom: 9px;
-  margin-bottom: 2px;
-  border-bottom: 1px solid var(--line-soft);
-}
-.record-select {
-  min-width: 190px;
-  color: var(--cyan);
-}
-.record-note {
-  font-size: 11.5px;
-  color: var(--faint);
-}
-.record-note code {
-  font-family: var(--mono);
-  color: var(--cyan);
-}
-.record-note button {
-  font-size: 11.5px;
-  color: var(--signal);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-/* "Show only": a switch, then a searchable multi-pick of the record's fields. */
-/* Under the conditions, lined up with them rather than with "where". */
-.show-only-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding-left: 51px;
-}
-.show-only-row > .toggle {
-  height: 32px;
-  flex: none;
-}
 .tagpick {
   position: relative;
   flex: 1;
@@ -1277,10 +1320,6 @@ select {
 .cond select.op {
   width: 130px;
 }
-.cond input.val {
-  flex: 1;
-  min-width: 160px;
-}
 .cond .val-none {
   flex: 1;
 }
@@ -1298,14 +1337,86 @@ select {
   background: var(--ink-840);
 }
 
-.query-actions {
+/* After the last condition: add one, pick fields, run. */
+.cond-tail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 6px;
+  flex: none;
+}
+/* The case switch sits inside the value box it acts on. */
+.val-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 160px;
+  display: flex;
+}
+.val-wrap input.val {
+  flex: 1;
+  min-width: 0;
+  padding-right: 38px;
+}
+.val-wrap .aa {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  height: 24px;
+  padding: 0 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--faint);
+  border: 1px solid transparent;
+  border-radius: 3px;
+}
+.val-wrap .aa:hover {
+  color: var(--paper);
+  background: var(--ink-840);
+}
+.val-wrap .aa[aria-pressed="true"] {
+  color: var(--signal);
+  border-color: var(--signal);
+  background: var(--signal-glow);
+}
+.fields-menu {
+  position: relative;
+}
+.fields-menu > .btn.on {
+  color: var(--signal);
+  border-color: var(--signal);
+}
+.fields-pop {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(460px, calc(100vw - 28px));
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--ink-900);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+.fields-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--dim);
+}
+.fields-pop .tagpick {
+  max-width: none;
+  min-width: 0;
+}
+.query-result {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
   padding-left: 51px;
 }
-.query-actions .spacer {
+.query-result .spacer {
   flex: 1;
 }
 .query-hint {
@@ -1928,15 +2039,11 @@ select {
     width: 100%;
     text-align: left;
   }
-  .query-actions {
+  .query-result {
     padding-left: 0;
   }
-  .record-select {
-    flex: 1;
-    min-width: 0;
-  }
-  .record-note {
-    flex-basis: 100%;
+  .cond-tail {
+    margin-left: 0;
   }
   .row .no {
     width: 56px;
