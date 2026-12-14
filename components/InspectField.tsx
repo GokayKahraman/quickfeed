@@ -19,7 +19,12 @@ interface Props {
   /** "tag", "key" or "column". */
   noun: string;
   onClose: () => void;
+  /** Filters to the records whose field is exactly this value. */
+  onShowValue: (tag: string, value: string) => void;
 }
+
+/** How many of the most common values the list can show. */
+const TOP_CHOICES = [20, 50, 100] as const;
 
 function pct(part: number, whole: number): string {
   if (whole === 0) return "0%";
@@ -45,9 +50,11 @@ export default function InspectField({
   filterLabel,
   noun,
   onClose,
+  onShowValue,
 }: Props) {
   const [tag, setTag] = useState("");
   const [stats, setStats] = useState<FieldStats | null>(null);
+  const [topLimit, setTopLimit] = useState<number>(TOP_CHOICES[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [probeOp, setProbeOp] = useState<InspectProbe["op"]>("contains");
@@ -301,17 +308,32 @@ export default function InspectField({
 
             {s.top.length > 0 && (
               <div className="inspect-top">
-                <p className="opt-label">
-                  Most common{s.top.length < s.distinct ? ` ${s.top.length}` : ""} · click to count
-                </p>
+                <div className="inspect-top-head">
+                  <span className="opt-label">Most common</span>
+                  <select
+                    value={topLimit}
+                    onChange={(e) => setTopLimit(Number(e.target.value))}
+                    aria-label="How many values to list"
+                  >
+                    {TOP_CHOICES.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="inspect-top-note">
+                    {Math.min(topLimit, s.top.length)} of {formatCount(s.distinct)}
+                    {s.distinctCapped ? "+" : ""} · click one to see its records
+                  </span>
+                </div>
                 <ul>
-                  {s.top.map((v) => (
+                  {s.top.slice(0, topLimit).map((v) => (
                     <li key={v.value}>
                       <button
                         type="button"
-                        onClick={() => probe("exact", v.value)}
+                        onClick={() => onShowValue(s.tag, v.value)}
                         disabled={busy}
-                        title={`Count records whose ${noun} is exactly this`}
+                        title={`Show the records whose ${noun} is exactly this`}
                       >
                         <span className="v">{v.value}</span>
                         <span className="n">{formatCount(v.count)}</span>
