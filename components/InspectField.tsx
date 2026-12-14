@@ -47,7 +47,6 @@ export default function InspectField({
   onClose,
 }: Props) {
   const [tag, setTag] = useState("");
-  const [caseSensitive, setCaseSensitive] = useState(filter?.caseSensitive ?? false);
   const [stats, setStats] = useState<FieldStats | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +68,8 @@ export default function InspectField({
           tag,
           recordName,
           filter,
-          caseSensitive,
+          // Values are counted as written: "Dior" and "DIOR" are two values.
+          caseSensitive: true,
           probe: probe && probe.value.trim() ? probe : undefined,
         });
         if (mine === seq.current) setStats(next);
@@ -82,7 +82,7 @@ export default function InspectField({
         }
       }
     },
-    [engine, docId, tag, recordName, filter, caseSensitive],
+    [engine, docId, tag, recordName, filter],
   );
 
   const close = useCallback(() => {
@@ -102,11 +102,11 @@ export default function InspectField({
     return () => window.removeEventListener("keydown", onKey);
   }, [close]);
 
-  // Numbers for another field, or folded differently, would be read as these.
+  // Numbers for another field would be read as this one's.
   useEffect(() => {
     setStats(null);
     setError(null);
-  }, [tag, caseSensitive]);
+  }, [tag]);
 
   const probe = (op: InspectProbe["op"], value: string) => {
     setProbeOp(op);
@@ -159,17 +159,6 @@ export default function InspectField({
               </option>
             ))}
           </select>
-          <label
-            className="toggle"
-            title="On: “Dior” and “DIOR” count as two values, and a search must match case and accents. Off: they count as one, and “kirmizi” finds “Kırmızı”."
-          >
-            <input
-              type="checkbox"
-              checked={caseSensitive}
-              onChange={(e) => setCaseSensitive(e.target.checked)}
-            />
-            Match case
-          </label>
           <button
             type="button"
             className="btn primary"
