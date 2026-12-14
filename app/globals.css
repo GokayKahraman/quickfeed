@@ -649,7 +649,7 @@ select {
 
 /* Inspect field: the sign-in dialog's frame, wider, with room to scroll. */
 .signin.inspect {
-  width: min(560px, 100%);
+  width: min(720px, 100%);
   max-height: calc(100vh - 48px);
   overflow-y: auto;
 }
@@ -658,7 +658,38 @@ select {
   flex-shrink: 0;
 }
 .signin.inspect .eyebrow {
+  margin: 0 0 6px;
+}
+.signin.inspect h2,
+.signin.inspect p {
   margin: 0;
+}
+.inspect-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.inspect-head .inspect-scope {
+  margin-top: 4px;
+}
+.inspect-close {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin: -6px -8px 0 0;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--faint);
+  border-radius: var(--r-sm);
+}
+.inspect-close:hover {
+  color: var(--signal);
+  background: var(--ink-840);
+}
+/* The shared label pulls itself toward its control; here it needs the room. */
+.inspect-probe .opt-label {
+  margin-right: 2px;
 }
 .inspect-scope {
   font-size: 12px;

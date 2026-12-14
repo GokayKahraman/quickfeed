@@ -130,11 +130,18 @@ export default function InspectField({
         aria-labelledby="inspect-title"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <p className="eyebrow">Inspect field</p>
-        <h2 id="inspect-title" className="signin-title">
-          What does one {noun} hold across the records?
-        </h2>
-        <p className="inspect-scope">Counting {scope}.</p>
+        <div className="inspect-head">
+          <div>
+            <p className="eyebrow">Inspect field</p>
+            <h2 id="inspect-title" className="signin-title">
+              What does one {noun} hold across the records?
+            </h2>
+            <p className="inspect-scope">Counting {scope}.</p>
+          </div>
+          <button type="button" className="inspect-close" onClick={close} aria-label="Close">
+            ×
+          </button>
+        </div>
 
         <div className="inspect-pick">
           <select
@@ -152,13 +159,16 @@ export default function InspectField({
               </option>
             ))}
           </select>
-          <label className="toggle" title="When off, case and accented characters are matched loosely">
+          <label
+            className="toggle"
+            title="On: “Dior” and “DIOR” count as two values, and a search must match case and accents. Off: they count as one, and “kirmizi” finds “Kırmızı”."
+          >
             <input
               type="checkbox"
               checked={caseSensitive}
               onChange={(e) => setCaseSensitive(e.target.checked)}
             />
-            Aa
+            Match case
           </label>
           <button
             type="button"
@@ -328,12 +338,6 @@ export default function InspectField({
             )}
           </>
         )}
-
-        <div className="signin-actions">
-          <button type="button" className="btn ghost" onClick={close}>
-            Close
-          </button>
-        </div>
       </div>
     </div>
   );
