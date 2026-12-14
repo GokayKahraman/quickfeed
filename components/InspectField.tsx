@@ -12,14 +12,31 @@ interface Props {
   recordName: string | null;
   /** The record's fields, offered in the picker. */
   fields: FieldInfo[];
-  /** Conditions of the result in view, or null to count every record. */
+  /**
+   * Conditions this inspector counts inside, or null for every record. Fixed
+   * when it opens: coming back to it later counts over the same records, even
+   * though the screen may by then show a value's records.
+   */
   filter: Query | null;
   /** What the filter is, in words, for the scope line. */
   filterLabel: string | null;
   /** "tag", "key" or "column". */
   noun: string;
   onClose: () => void;
+  /**
+   * True while the records of a clicked value are on screen. The dialog stays
+   * mounted, out of sight, so coming back finds it as it was left.
+   */
+  hidden?: boolean;
+  /**
+   * Filters to the records whose field is exactly this value, within the
+   * filter the counts were made over (null: every record).
+   */
+  onShowValue: (tag: string, value: string, within: Query | null) => void;
 }
+
+/** How many of the most common values the list can show. */
+const TOP_CHOICES = [20, 50, 100] as const;
 
 function pct(part: number, whole: number): string {
   if (whole === 0) return "0%";
@@ -45,9 +62,12 @@ export default function InspectField({
   filterLabel,
   noun,
   onClose,
+  onShowValue,
+  hidden = false,
 }: Props) {
   const [tag, setTag] = useState("");
   const [stats, setStats] = useState<FieldStats | null>(null);
+  const [topLimit, setTopLimit] = useState<number>(TOP_CHOICES[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [probeOp, setProbeOp] = useState<InspectProbe["op"]>("contains");
@@ -55,6 +75,10 @@ export default function InspectField({
   /** Newest request; an answer to an older one is dropped. */
   const seq = useRef(0);
   const busyRef = useRef(false);
+
+  const scope = filter
+    ? `records the filter kept${filterLabel ? ` (${filterLabel})` : ""}`
+    : `every ${recordName ? `<${recordName}>` : "record"}`;
 
   const run = useCallback(
     async (probe?: InspectProbe) => {
@@ -95,12 +119,13 @@ export default function InspectField({
   }, [engine, onClose]);
 
   useEffect(() => {
+    if (hidden) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close]);
+  }, [close, hidden]);
 
   // Numbers for another field would be read as this one's.
   useEffect(() => {
@@ -114,15 +139,16 @@ export default function InspectField({
     void run({ op, value });
   };
 
-  const scope = filter
-    ? `records the filter kept${filterLabel ? ` (${filterLabel})` : ""}`
-    : `every ${recordName ? `<${recordName}>` : "record"}`;
-
   const s = stats;
   const topMax = s?.top[0]?.count ?? 0;
 
   return (
-    <div className="signin-scrim" role="presentation" onMouseDown={close}>
+    <div
+      className="signin-scrim"
+      role="presentation"
+      onMouseDown={close}
+      style={hidden ? { display: "none" } : undefined}
+    >
       <div
         className="signin inspect"
         role="dialog"
@@ -136,7 +162,9 @@ export default function InspectField({
             <h2 id="inspect-title" className="signin-title">
               What does one {noun} hold across the records?
             </h2>
-            <p className="inspect-scope">Counting {scope}.</p>
+            <p className="inspect-scope">
+              Counting {scope}.
+            </p>
           </div>
           <button type="button" className="inspect-close" onClick={close} aria-label="Close">
             ×
@@ -301,17 +329,32 @@ export default function InspectField({
 
             {s.top.length > 0 && (
               <div className="inspect-top">
-                <p className="opt-label">
-                  Most common{s.top.length < s.distinct ? ` ${s.top.length}` : ""} · click to count
-                </p>
+                <div className="inspect-top-head">
+                  <span className="opt-label">Most common</span>
+                  <select
+                    value={topLimit}
+                    onChange={(e) => setTopLimit(Number(e.target.value))}
+                    aria-label="How many values to list"
+                  >
+                    {TOP_CHOICES.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="inspect-top-note">
+                    {Math.min(topLimit, s.top.length)} of {formatCount(s.distinct)}
+                    {s.distinctCapped ? "+" : ""} · click one to see its records
+                  </span>
+                </div>
                 <ul>
-                  {s.top.map((v) => (
+                  {s.top.slice(0, topLimit).map((v) => (
                     <li key={v.value}>
                       <button
                         type="button"
-                        onClick={() => probe("exact", v.value)}
+                        onClick={() => onShowValue(s.tag, v.value, filter)}
                         disabled={busy}
-                        title={`Count records whose ${noun} is exactly this`}
+                        title={`Show the records whose ${noun} is exactly this`}
                       >
                         <span className="v">{v.value}</span>
                         <span className="n">{formatCount(v.count)}</span>

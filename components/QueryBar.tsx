@@ -20,6 +20,9 @@ interface Props {
   /** Fields directly inside the record in use, for "show only". */
   recordFields: FieldInfo[];
   format: FeedFormat;
+  /** Field of the inspector the result was opened from, when it can be returned to. */
+  inspectTag: string | null;
+  onBackToInspect: () => void;
 }
 
 let seq = 0;
@@ -112,6 +115,8 @@ export default function QueryBar({
   recordName,
   recordFields,
   format,
+  inspectTag,
+  onBackToInspect,
 }: Props) {
   const listId = useId();
   const noun = fieldWord(format);
@@ -274,6 +279,16 @@ export default function QueryBar({
           <button type="button" className="btn ghost" onClick={onClear}>
             Clear
           </button>
+          {inspectTag && (
+            <button
+              type="button"
+              className="btn ghost back-to-inspect"
+              onClick={onBackToInspect}
+              title="Open the inspector again, with the counts it showed"
+            >
+              ← Back to {inspectTag} overview
+            </button>
+          )}
         </div>
       )}
     </div>

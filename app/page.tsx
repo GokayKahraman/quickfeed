@@ -21,6 +21,7 @@ import {
   triggerDownload,
 } from "../lib/engine";
 import { formatLabel } from "../lib/format/detect";
+import { isUsable } from "../lib/xml/match";
 import type {
   AuthChallenge,
   DocSummary,
@@ -74,7 +75,27 @@ export default function Page() {
   /** Set when the user rejects the auto-detected record tag. */
   const [recordOverride, setRecordOverride] = useState<string | null>(null);
 
-  const [inspectOpen, setInspectOpen] = useState(false);
+  /**
+   * "parked" while the records of a value picked in the inspector are shown:
+   * the dialog keeps its counts so the user can go back to them.
+   */
+  const [inspect, setInspect] = useState<"closed" | "open" | "parked">("closed");
+  /** Field the parked inspector was looking at, for the way back. */
+  const [parkedTag, setParkedTag] = useState<string | null>(null);
+  /**
+   * The records one inspector counts over, fixed when it is opened from the
+   * top bar: every record, or the result in view at that moment.
+   *
+   * "Back to overview" returns to the same inspector, so a value or field
+   * picked there replaces the previous pick. Opening it again from the top
+   * bar starts a new one inside whatever is on screen, so picks stack.
+   */
+  const [inspectScope, setInspectScope] = useState<{
+    key: number;
+    filter: Query | null;
+    label: string | null;
+    recordName: string | null;
+  }>({ key: 0, filter: null, label: null, recordName: null });
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
   const [findOptions, setFindOptions] = useState<FindOptions>({
@@ -117,6 +138,7 @@ export default function Page() {
       setResult(null);
       setActiveKind("source");
       setRecordOverride(null);
+      setInspect("closed");
       // Fields picked for the last feed mean nothing in the next one.
       setQuery((q) => ({ ...q, showOnly: { ...q.showOnly, tags: [] } }));
       try {
@@ -164,6 +186,8 @@ export default function Page() {
   const changeRecord = useCallback(
     (name: string) => {
       setRecordOverride(name);
+      // Counts made over the old record describe other records.
+      setInspect("closed");
       // Picked fields belonged to the old record; the switch stays as it was.
       setQuery((q) => ({ ...q, showOnly: { ...q.showOnly, tags: [] } }));
       // The old result was filtered on a different tag; it no longer applies.
@@ -175,22 +199,58 @@ export default function Page() {
     [result],
   );
 
-  const applyQuery = useCallback(async () => {
-    const engine = engineRef.current;
-    if (!engine || !source) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const doc = await engine.query(source.id, query, effectiveRecord, setProgress);
-      setResult(doc);
-      setActiveKind("result");
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-      setProgress(null);
-    }
-  }, [source, query, effectiveRecord]);
+  const runQuery = useCallback(
+    async (q: Query) => {
+      const engine = engineRef.current;
+      if (!engine || !source) return;
+      setBusy(true);
+      setError(null);
+      try {
+        const doc = await engine.query(source.id, q, effectiveRecord, setProgress);
+        setResult(doc);
+        setActiveKind("result");
+      } catch (err) {
+        setError((err as Error).message);
+      } finally {
+        setBusy(false);
+        setProgress(null);
+      }
+    },
+    [source, effectiveRecord],
+  );
+
+  const applyQuery = useCallback(() => runQuery(query), [runQuery, query]);
+
+  /**
+   * Turns a value picked in the inspector into a filter and runs it, so the
+   * records behind the count are one click away.
+   *
+   * When the counts were made inside a filter, the value narrows that filter
+   * rather than replacing it. It is the filter the counts came from, not the
+   * result now on screen: after one value has been opened, the screen shows
+   * that value's records, and the next value must not land inside them. Values were counted as written, so
+   * the condition matches case too, unless that would change how the kept
+   * conditions match. "Either A or B, and C" cannot be written here, so an OR
+   * filter of several conditions gives way to the value alone.
+   */
+  const showValue = useCallback(
+    (tag: string, value: string, within: Query | null) => {
+      const base = within ?? undefined;
+      const kept = base ? base.conditions.filter(isUsable) : [];
+      const narrows = kept.length > 0 && (base!.combinator === "AND" || kept.length === 1);
+      const next: Query = {
+        ...query,
+        conditions: [...(narrows ? kept : []), { ...newCondition(), tag, op: "exact", value }],
+        combinator: "AND",
+        caseSensitive: narrows ? base!.caseSensitive : true,
+      };
+      setInspect("parked");
+      setParkedTag(tag);
+      setQuery(next);
+      void runQuery(next);
+    },
+    [query, runQuery],
+  );
 
   const clearQuery = useCallback(() => {
     const engine = engineRef.current;
@@ -211,6 +271,7 @@ export default function Page() {
   }, []);
 
   const reset = useCallback(() => {
+    setInspect("closed");
     setSource(null);
     setResult(null);
     setPhase("intake");
@@ -540,7 +601,16 @@ export default function Page() {
         <button
           type="button"
           className="btn ghost"
-          onClick={() => setInspectOpen(true)}
+          onClick={() => {
+            const inResult = activeKind === "result" && !!result?.query;
+            setInspectScope((prev) => ({
+              key: prev.key + 1,
+              filter: inResult ? result!.query! : null,
+              label: inResult ? result!.label : null,
+              recordName: inResult ? result!.recordName : effectiveRecord,
+            }));
+            setInspect("open");
+          }}
           disabled={busy || !effectiveRecord}
           title={`Count how one ${fieldWord(source.format)} is filled across the records`}
         >
@@ -565,6 +635,8 @@ export default function Page() {
         recordName={effectiveRecord}
         recordFields={(effectiveRecord && source.recordChildren[effectiveRecord]) || []}
         format={source.format}
+        inspectTag={inspect === "parked" ? parkedTag : null}
+        onBackToInspect={() => setInspect("open")}
       />
 
       {queryProgress && (
@@ -622,20 +694,23 @@ export default function Page() {
         />
       </div>
 
-      {inspectOpen && (
+      {inspect !== "closed" && (
         <InspectField
+          key={inspectScope.key}
           engine={engineRef.current!}
           docId={source.id}
-          recordName={activeKind === "result" && result ? result.recordName : effectiveRecord}
+          recordName={inspectScope.recordName}
           fields={
             (effectiveRecord && source.recordChildren[effectiveRecord]?.length
               ? source.recordChildren[effectiveRecord]
               : source.fields) ?? []
           }
-          filter={activeKind === "result" && result?.query ? result.query : null}
-          filterLabel={activeKind === "result" && result ? result.label : null}
+          filter={inspectScope.filter}
+          filterLabel={inspectScope.label}
           noun={fieldWord(source.format)}
-          onClose={() => setInspectOpen(false)}
+          onClose={() => setInspect("closed")}
+          hidden={inspect === "parked"}
+          onShowValue={showValue}
         />
       )}
 

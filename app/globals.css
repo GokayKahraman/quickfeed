@@ -46,6 +46,36 @@
   box-sizing: border-box;
 }
 
+/* Dark, thin scrollbars everywhere: the browser's default white track is the
+   brightest thing on a dark page. `color-scheme` darkens the native parts;
+   the rest colours the thumb in the page's own line tones. */
+:root {
+  color-scheme: dark;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--faint);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 html,
 body {
   margin: 0;
@@ -886,10 +916,32 @@ select {
 .inspect-split .no {
   background: var(--sand);
 }
+.inspect-top-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.inspect-top-head .opt-label {
+  margin-right: 0;
+}
+.inspect-top-head select {
+  height: 26px;
+  font-size: 12px;
+  padding-left: 8px;
+  background-position: calc(100% - 14px) 11px, calc(100% - 9px) 11px;
+}
+.inspect-top-note {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--faint);
+}
+/* Scrolls on its own, so 100 values never push the dialog off screen. */
 .inspect-top ul {
   list-style: none;
   margin: 6px 0 0;
-  padding: 0;
+  padding: 0 4px 0 0;
+  max-height: 300px;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 2px;

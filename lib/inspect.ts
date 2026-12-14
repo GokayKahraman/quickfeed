@@ -9,8 +9,13 @@ import { fold, hasField, valuesFor, type RecordValues } from "./xml/match";
  * answer is "at least", and is shown that way rather than estimated.
  */
 export const MAX_DISTINCT = 100_000;
-/** Most common values sent back for the list. */
-const TOP_VALUES = 20;
+/**
+ * Most common values sent back for the list.
+ *
+ * The list shows 20, 50 or 100 of them; sending the largest choice once lets
+ * the user switch between them without another pass over the feed.
+ */
+export const TOP_VALUES = 100;
 
 interface Tally {
   /** The value as first seen, for display; the key is the folded form. */
