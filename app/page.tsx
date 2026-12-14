@@ -75,7 +75,13 @@ export default function Page() {
   /** Set when the user rejects the auto-detected record tag. */
   const [recordOverride, setRecordOverride] = useState<string | null>(null);
 
-  const [inspectOpen, setInspectOpen] = useState(false);
+  /**
+   * "parked" while the records of a value picked in the inspector are shown:
+   * the dialog keeps its counts so the user can go back to them.
+   */
+  const [inspect, setInspect] = useState<"closed" | "open" | "parked">("closed");
+  /** Field the parked inspector was looking at, for the way back. */
+  const [parkedTag, setParkedTag] = useState<string | null>(null);
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
   const [findOptions, setFindOptions] = useState<FindOptions>({
@@ -118,6 +124,7 @@ export default function Page() {
       setResult(null);
       setActiveKind("source");
       setRecordOverride(null);
+      setInspect("closed");
       // Fields picked for the last feed mean nothing in the next one.
       setQuery((q) => ({ ...q, showOnly: { ...q.showOnly, tags: [] } }));
       try {
@@ -165,6 +172,8 @@ export default function Page() {
   const changeRecord = useCallback(
     (name: string) => {
       setRecordOverride(name);
+      // Counts made over the old record describe other records.
+      setInspect("closed");
       // Picked fields belonged to the old record; the switch stays as it was.
       setQuery((q) => ({ ...q, showOnly: { ...q.showOnly, tags: [] } }));
       // The old result was filtered on a different tag; it no longer applies.
@@ -219,7 +228,8 @@ export default function Page() {
         combinator: "AND",
         caseSensitive: narrows ? base!.caseSensitive : true,
       };
-      setInspectOpen(false);
+      setInspect("parked");
+      setParkedTag(tag);
       setQuery(next);
       void runQuery(next);
     },
@@ -245,6 +255,7 @@ export default function Page() {
   }, []);
 
   const reset = useCallback(() => {
+    setInspect("closed");
     setSource(null);
     setResult(null);
     setPhase("intake");
@@ -574,7 +585,7 @@ export default function Page() {
         <button
           type="button"
           className="btn ghost"
-          onClick={() => setInspectOpen(true)}
+          onClick={() => setInspect("open")}
           disabled={busy || !effectiveRecord}
           title={`Count how one ${fieldWord(source.format)} is filled across the records`}
         >
@@ -599,6 +610,8 @@ export default function Page() {
         recordName={effectiveRecord}
         recordFields={(effectiveRecord && source.recordChildren[effectiveRecord]) || []}
         format={source.format}
+        inspectTag={inspect === "parked" ? parkedTag : null}
+        onBackToInspect={() => setInspect("open")}
       />
 
       {queryProgress && (
@@ -656,7 +669,7 @@ export default function Page() {
         />
       </div>
 
-      {inspectOpen && (
+      {inspect !== "closed" && (
         <InspectField
           engine={engineRef.current!}
           docId={source.id}
@@ -669,7 +682,8 @@ export default function Page() {
           filter={activeKind === "result" && result?.query ? result.query : null}
           filterLabel={activeKind === "result" && result ? result.label : null}
           noun={fieldWord(source.format)}
-          onClose={() => setInspectOpen(false)}
+          onClose={() => setInspect("closed")}
+          hidden={inspect === "parked"}
           onShowValue={showValue}
         />
       )}

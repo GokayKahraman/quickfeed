@@ -19,6 +19,11 @@ interface Props {
   /** "tag", "key" or "column". */
   noun: string;
   onClose: () => void;
+  /**
+   * True while the records of a clicked value are on screen. The dialog stays
+   * mounted, out of sight, so coming back finds it as it was left.
+   */
+  hidden?: boolean;
   /** Filters to the records whose field is exactly this value. */
   onShowValue: (tag: string, value: string) => void;
 }
@@ -51,17 +56,24 @@ export default function InspectField({
   noun,
   onClose,
   onShowValue,
+  hidden = false,
 }: Props) {
   const [tag, setTag] = useState("");
   const [stats, setStats] = useState<FieldStats | null>(null);
   const [topLimit, setTopLimit] = useState<number>(TOP_CHOICES[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** What the numbers on screen were counted over; the view may have moved since. */
+  const [statsScope, setStatsScope] = useState("");
   const [probeOp, setProbeOp] = useState<InspectProbe["op"]>("contains");
   const [probeValue, setProbeValue] = useState("");
   /** Newest request; an answer to an older one is dropped. */
   const seq = useRef(0);
   const busyRef = useRef(false);
+
+  const scope = filter
+    ? `records the filter kept${filterLabel ? ` (${filterLabel})` : ""}`
+    : `every ${recordName ? `<${recordName}>` : "record"}`;
 
   const run = useCallback(
     async (probe?: InspectProbe) => {
@@ -79,7 +91,10 @@ export default function InspectField({
           caseSensitive: true,
           probe: probe && probe.value.trim() ? probe : undefined,
         });
-        if (mine === seq.current) setStats(next);
+        if (mine === seq.current) {
+          setStats(next);
+          setStatsScope(scope);
+        }
       } catch (err) {
         if (mine === seq.current) setError((err as Error).message);
       } finally {
@@ -89,7 +104,9 @@ export default function InspectField({
         }
       }
     },
-    [engine, docId, tag, recordName, filter],
+    // `scope` is derived from `filter`, `filterLabel` and `recordName`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, docId, tag, recordName, filter, filterLabel],
   );
 
   const close = useCallback(() => {
@@ -102,12 +119,13 @@ export default function InspectField({
   }, [engine, onClose]);
 
   useEffect(() => {
+    if (hidden) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close]);
+  }, [close, hidden]);
 
   // Numbers for another field would be read as this one's.
   useEffect(() => {
@@ -121,15 +139,16 @@ export default function InspectField({
     void run({ op, value });
   };
 
-  const scope = filter
-    ? `records the filter kept${filterLabel ? ` (${filterLabel})` : ""}`
-    : `every ${recordName ? `<${recordName}>` : "record"}`;
-
   const s = stats;
   const topMax = s?.top[0]?.count ?? 0;
 
   return (
-    <div className="signin-scrim" role="presentation" onMouseDown={close}>
+    <div
+      className="signin-scrim"
+      role="presentation"
+      onMouseDown={close}
+      style={hidden ? { display: "none" } : undefined}
+    >
       <div
         className="signin inspect"
         role="dialog"
@@ -143,7 +162,12 @@ export default function InspectField({
             <h2 id="inspect-title" className="signin-title">
               What does one {noun} hold across the records?
             </h2>
-            <p className="inspect-scope">Counting {scope}.</p>
+            <p className="inspect-scope">
+              Counting {s ? statsScope : scope}.
+              {s && statsScope !== scope && (
+                <em> Press Inspect to count {scope} instead.</em>
+              )}
+            </p>
           </div>
           <button type="button" className="inspect-close" onClick={close} aria-label="Close">
             ×
