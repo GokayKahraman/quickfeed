@@ -82,6 +82,20 @@ export default function Page() {
   const [inspect, setInspect] = useState<"closed" | "open" | "parked">("closed");
   /** Field the parked inspector was looking at, for the way back. */
   const [parkedTag, setParkedTag] = useState<string | null>(null);
+  /**
+   * The records one inspector counts over, fixed when it is opened from the
+   * top bar: every record, or the result in view at that moment.
+   *
+   * "Back to overview" returns to the same inspector, so a value or field
+   * picked there replaces the previous pick. Opening it again from the top
+   * bar starts a new one inside whatever is on screen, so picks stack.
+   */
+  const [inspectScope, setInspectScope] = useState<{
+    key: number;
+    filter: Query | null;
+    label: string | null;
+    recordName: string | null;
+  }>({ key: 0, filter: null, label: null, recordName: null });
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
   const [findOptions, setFindOptions] = useState<FindOptions>({
@@ -587,7 +601,16 @@ export default function Page() {
         <button
           type="button"
           className="btn ghost"
-          onClick={() => setInspect("open")}
+          onClick={() => {
+            const inResult = activeKind === "result" && !!result?.query;
+            setInspectScope((prev) => ({
+              key: prev.key + 1,
+              filter: inResult ? result!.query! : null,
+              label: inResult ? result!.label : null,
+              recordName: inResult ? result!.recordName : effectiveRecord,
+            }));
+            setInspect("open");
+          }}
           disabled={busy || !effectiveRecord}
           title={`Count how one ${fieldWord(source.format)} is filled across the records`}
         >
@@ -673,16 +696,17 @@ export default function Page() {
 
       {inspect !== "closed" && (
         <InspectField
+          key={inspectScope.key}
           engine={engineRef.current!}
           docId={source.id}
-          recordName={activeKind === "result" && result ? result.recordName : effectiveRecord}
+          recordName={inspectScope.recordName}
           fields={
             (effectiveRecord && source.recordChildren[effectiveRecord]?.length
               ? source.recordChildren[effectiveRecord]
               : source.fields) ?? []
           }
-          filter={activeKind === "result" && result?.query ? result.query : null}
-          filterLabel={activeKind === "result" && result ? result.label : null}
+          filter={inspectScope.filter}
+          filterLabel={inspectScope.label}
           noun={fieldWord(source.format)}
           onClose={() => setInspect("closed")}
           hidden={inspect === "parked"}

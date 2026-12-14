@@ -12,7 +12,11 @@ interface Props {
   recordName: string | null;
   /** The record's fields, offered in the picker. */
   fields: FieldInfo[];
-  /** Conditions of the result in view, or null to count every record. */
+  /**
+   * Conditions this inspector counts inside, or null for every record. Fixed
+   * when it opens: coming back to it later counts over the same records, even
+   * though the screen may by then show a value's records.
+   */
   filter: Query | null;
   /** What the filter is, in words, for the scope line. */
   filterLabel: string | null;
@@ -66,14 +70,6 @@ export default function InspectField({
   const [topLimit, setTopLimit] = useState<number>(TOP_CHOICES[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** What the numbers on screen were counted over; the view may have moved since. */
-  const [statsScope, setStatsScope] = useState("");
-  /**
-   * The filter those numbers were counted inside. A value clicked later opens
-   * within it, not within whatever result is on screen by then — which, after
-   * one value has been opened, is that value's own records.
-   */
-  const [statsFilter, setStatsFilter] = useState<Query | null>(null);
   const [probeOp, setProbeOp] = useState<InspectProbe["op"]>("contains");
   const [probeValue, setProbeValue] = useState("");
   /** Newest request; an answer to an older one is dropped. */
@@ -100,11 +96,7 @@ export default function InspectField({
           caseSensitive: true,
           probe: probe && probe.value.trim() ? probe : undefined,
         });
-        if (mine === seq.current) {
-          setStats(next);
-          setStatsScope(scope);
-          setStatsFilter(filter);
-        }
+        if (mine === seq.current) setStats(next);
       } catch (err) {
         if (mine === seq.current) setError((err as Error).message);
       } finally {
@@ -114,9 +106,7 @@ export default function InspectField({
         }
       }
     },
-    // `scope` is derived from `filter`, `filterLabel` and `recordName`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine, docId, tag, recordName, filter, filterLabel],
+    [engine, docId, tag, recordName, filter],
   );
 
   const close = useCallback(() => {
@@ -173,10 +163,7 @@ export default function InspectField({
               What does one {noun} hold across the records?
             </h2>
             <p className="inspect-scope">
-              Counting {s ? statsScope : scope}.
-              {s && statsScope !== scope && (
-                <em> Press Inspect to count {scope} instead.</em>
-              )}
+              Counting {scope}.
             </p>
           </div>
           <button type="button" className="inspect-close" onClick={close} aria-label="Close">
@@ -365,7 +352,7 @@ export default function InspectField({
                     <li key={v.value}>
                       <button
                         type="button"
-                        onClick={() => onShowValue(s.tag, v.value, statsFilter)}
+                        onClick={() => onShowValue(s.tag, v.value, filter)}
                         disabled={busy}
                         title={`Show the records whose ${noun} is exactly this`}
                       >
