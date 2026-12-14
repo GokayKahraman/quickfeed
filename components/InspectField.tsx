@@ -24,8 +24,11 @@ interface Props {
    * mounted, out of sight, so coming back finds it as it was left.
    */
   hidden?: boolean;
-  /** Filters to the records whose field is exactly this value. */
-  onShowValue: (tag: string, value: string) => void;
+  /**
+   * Filters to the records whose field is exactly this value, within the
+   * filter the counts were made over (null: every record).
+   */
+  onShowValue: (tag: string, value: string, within: Query | null) => void;
 }
 
 /** How many of the most common values the list can show. */
@@ -65,6 +68,12 @@ export default function InspectField({
   const [error, setError] = useState<string | null>(null);
   /** What the numbers on screen were counted over; the view may have moved since. */
   const [statsScope, setStatsScope] = useState("");
+  /**
+   * The filter those numbers were counted inside. A value clicked later opens
+   * within it, not within whatever result is on screen by then — which, after
+   * one value has been opened, is that value's own records.
+   */
+  const [statsFilter, setStatsFilter] = useState<Query | null>(null);
   const [probeOp, setProbeOp] = useState<InspectProbe["op"]>("contains");
   const [probeValue, setProbeValue] = useState("");
   /** Newest request; an answer to an older one is dropped. */
@@ -94,6 +103,7 @@ export default function InspectField({
         if (mine === seq.current) {
           setStats(next);
           setStatsScope(scope);
+          setStatsFilter(filter);
         }
       } catch (err) {
         if (mine === seq.current) setError((err as Error).message);
@@ -355,7 +365,7 @@ export default function InspectField({
                     <li key={v.value}>
                       <button
                         type="button"
-                        onClick={() => onShowValue(s.tag, v.value)}
+                        onClick={() => onShowValue(s.tag, v.value, statsFilter)}
                         disabled={busy}
                         title={`Show the records whose ${noun} is exactly this`}
                       >

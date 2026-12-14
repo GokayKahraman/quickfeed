@@ -211,15 +211,17 @@ export default function Page() {
    * Turns a value picked in the inspector into a filter and runs it, so the
    * records behind the count are one click away.
    *
-   * With a result in view the value narrows that result rather than replacing
-   * it — the inspector counted inside it. Values were counted as written, so
+   * When the counts were made inside a filter, the value narrows that filter
+   * rather than replacing it. It is the filter the counts came from, not the
+   * result now on screen: after one value has been opened, the screen shows
+   * that value's records, and the next value must not land inside them. Values were counted as written, so
    * the condition matches case too, unless that would change how the kept
    * conditions match. "Either A or B, and C" cannot be written here, so an OR
    * filter of several conditions gives way to the value alone.
    */
   const showValue = useCallback(
-    (tag: string, value: string) => {
-      const base = activeKind === "result" ? result?.query : undefined;
+    (tag: string, value: string, within: Query | null) => {
+      const base = within ?? undefined;
       const kept = base ? base.conditions.filter(isUsable) : [];
       const narrows = kept.length > 0 && (base!.combinator === "AND" || kept.length === 1);
       const next: Query = {
@@ -233,7 +235,7 @@ export default function Page() {
       setQuery(next);
       void runQuery(next);
     },
-    [activeKind, result, query, runQuery],
+    [query, runQuery],
   );
 
   const clearQuery = useCallback(() => {
